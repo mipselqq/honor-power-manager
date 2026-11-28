@@ -24,7 +24,32 @@ done
 
 /usr/bin/python3 -I ./honor-apu-profile status >/dev/null
 
-install -Dm644 -o root -g root 90-honor-power-manager.conf /etc/tlp.d/90-honor-power-manager.conf
+exec 9>/run/lock/honor-power-manager-install.lock
+flock 9
+
+tlp_config=/etc/tlp.d/90-honor-power-manager.conf
+state_file=/var/lib/honor-power-manager/tlp-state
+# Keep the first snapshot. An older install has no record of the original state.
+if [[ ! -f $state_file && ! -e $tlp_config ]]; then
+    enabled=$(systemctl is-enabled tlp.service || true)
+    active=$(systemctl is-active tlp.service || true)
+    case "$enabled" in
+        enabled|enabled-runtime|disabled) ;;
+        *) die "Cannot install with TLP service enablement: $enabled." ;;
+    esac
+    case "$active" in
+        active|inactive) ;;
+        *) die "Cannot install with TLP service state: $active." ;;
+    esac
+    install -d -m700 -o root -g root "${state_file%/*}"
+    snapshot=$(mktemp "$state_file.XXXXXX")
+    trap 'rm -f -- "$snapshot"' EXIT
+    printf '%s\n' "$enabled" "$active" > "$snapshot"
+    mv -- "$snapshot" "$state_file"
+    trap - EXIT
+fi
+
+install -Dm644 -o root -g root 90-honor-power-manager.conf "$tlp_config"
 install -Dm755 -o root -g root honor-apu-profile /usr/local/libexec/honor-apu-profile
 install -Dm644 -o root -g root honor-apu-profile.path /etc/systemd/system/honor-apu-profile.path
 install -Dm644 -o root -g root honor-apu-profile.service /etc/systemd/system/honor-apu-profile.service

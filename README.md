@@ -9,3 +9,5 @@ sudo ./install.sh
 ```
 
 The installer adds `/etc/tlp.d/90-honor-power-manager.conf`. Settings in `/etc/tlp.conf` take precedence.
+
+Run `sudo ./uninstall.sh` to return HONOR to normal mode, remove the drop-in and HONOR units, and restore TLP's prior service state. For older installs without a saved state, TLP keeps its current service state. Reboot to clear any remaining runtime tuning.
