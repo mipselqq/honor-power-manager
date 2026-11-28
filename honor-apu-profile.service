@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply the HONOR firmware power mode for the active TLP profile
+After=tlp.service sys-kernel-debug.mount
+ConditionPathExists=/sys/kernel/debug/huawei-wmi/call
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/honor-apu-profile sync
+TimeoutStartSec=8
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=tlp.service

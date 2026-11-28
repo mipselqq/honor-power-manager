@@ -1,0 +1,77 @@
+#!/usr/bin/python3 -I
+import fcntl
+from pathlib import Path
+import re
+import sys
+import time
+
+
+DMI = Path("/sys/class/dmi/id")
+WMI = Path("/sys/kernel/debug/huawei-wmi")
+AC = Path("/sys/class/power_supply/ACAD/online")
+TLP_STATE = Path("/run/tlp/last_pwr")
+AMD_PROFILE = Path("/sys/firmware/acpi/platform_profile")
+GET_MODE = "0x0e04\n"
+SET_MODE = ("0x000f04\n", "0x010f04\n")
+REPLY = re.compile(r"\[\{(?:0x[0-9a-f]{2},){3}0x[0-9a-f]{2}\},"
+                   r"\{(0x[0-9a-f]{2}),(0x[0-9a-f]{2})(?:,0x[0-9a-f]{2}){254}\}\]")
+
+
+def read(path):
+    return path.read_text().strip()
+
+
+def call(command):
+    (WMI / "arg").write_text(command)
+    try:
+        reply = REPLY.fullmatch(read(WMI / "call"))
+    finally:
+        (WMI / "arg").write_text(GET_MODE)
+    if reply is None or int(reply[1], 16) != 0:
+        raise ValueError("Invalid or rejected HONOR firmware response")
+    return int(reply[2], 16)
+
+
+def set_mode(desired):
+    current = call(GET_MODE)
+    if current not in (0, 1):
+        raise ValueError(f"Unknown HONOR firmware mode {current}")
+    if current == desired:
+        print(f"HONOR mode already {current}")
+        return
+    if desired == 1 and read(AC) != "1":
+        raise ValueError("HONOR performance requires AC power")
+    call(SET_MODE[desired])
+    # The embedded controller may asynchronously revert a denied request.
+    time.sleep(0.5)
+    actual = call(GET_MODE)
+    if actual != desired:
+        raise ValueError(f"HONOR firmware kept mode {actual} after requesting {desired}")
+    print(f"HONOR mode changed from {current} to {actual}")
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("status", "normal", "performance", "sync"):
+        sys.exit("Usage: honor-apu-profile {status|normal|performance|sync}")
+    if tuple(read(DMI / key) for key in ("sys_vendor", "board_name", "bios_version")) != (
+        "HONOR", "BRI-XX-PCB", "1.09"
+    ):
+        sys.exit("HONOR BRI-XX with BIOS 1.09 required")
+    with open("/run/lock/honor-apu-profile.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        action = sys.argv[1]
+        if action == "status":
+            print(call(GET_MODE))
+        elif action == "sync":
+            state = read(TLP_STATE).split() if TLP_STATE.exists() else []
+            set_mode(int(read(AC) == "1" and state == ["0", "0"]
+                         and read(AMD_PROFILE) == "performance"))
+        else:
+            set_mode(int(action == "performance"))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
