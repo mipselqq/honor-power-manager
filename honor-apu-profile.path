@@ -1,6 +1,5 @@
 [Unit]
 Description=Watch for TLP power profile changes
-After=tlp.service
 
 [Path]
 PathChanged=/run/tlp/run.conf

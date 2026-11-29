@@ -57,4 +57,6 @@ install -Dm644 -o root -g root honor-apu-profile.service /etc/systemd/system/hon
 systemctl daemon-reload
 systemctl enable --now tlp.service
 tlp start
-systemctl enable --now honor-apu-profile.path honor-apu-profile.service
+# Recreate enablement links so installations from older versions migrate too.
+systemctl reenable honor-apu-profile.path honor-apu-profile.service
+systemctl start honor-apu-profile.path honor-apu-profile.service
